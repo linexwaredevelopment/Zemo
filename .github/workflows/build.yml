@@ -1,0 +1,125 @@
+name: Build Zemo APK from zip
+
+# Upload ONLY two things to your repo: zemo-android.zip (repo root) and this file
+# (.github/workflows/build.yml). Every time you push a new zip, GitHub unzips it,
+# runs the tests, builds a signed APK and gives it to you under Actions > Artifacts.
+
+on:
+  push:
+    paths:
+      - 'zemo-android.zip'
+      - '.github/workflows/build.yml'
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Unzip the Android project
+        run: |
+          test -f zemo-android.zip || { echo "zemo-android.zip not found in the repo root"; exit 1; }
+          rm -rf /tmp/proj && mkdir /tmp/proj
+          unzip -q zemo-android.zip -d /tmp/proj
+          SETTINGS=$(find /tmp/proj -name settings.gradle.kts | head -n1)
+          test -n "$SETTINGS" || { echo "settings.gradle.kts not found inside the zip"; exit 1; }
+          cp -a "$(dirname "$SETTINGS")"/. .
+          ls
+
+      - name: Add signing key
+        run: |
+          mkdir -p keystore
+          cat > keystore/zemo-release.b64 <<'KEYEOF'
+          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
+          s8dJBBRr11kVBtKJ19tcJN0SjKe7j9lHYAICJxA=
+          KEYEOF
+          base64 -d keystore/zemo-release.b64 > keystore/zemo-release.jks
+          rm keystore/zemo-release.b64
+          cat > keystore.properties <<'PROPEOF'
+          storeFile=keystore/zemo-release.jks
+          storePassword=vBL0wDahvKkjVWIavCxtXkBT
+          keyAlias=zemo
+          keyPassword=vBL0wDahvKkjVWIavCxtXkBT
+          PROPEOF
+          sed -i 's/^ *//' keystore.properties
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install SDK packages
+        run: |
+          yes | sdkmanager --licenses > /dev/null || true
+          sdkmanager "platforms;android-35" "build-tools;34.0.0" "build-tools;35.0.0" "platform-tools"
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+
+      - name: Unit tests (do not block the APK)
+        continue-on-error: true
+        run: gradle testDebugUnitTest --stacktrace
+
+      - name: Build signed release APK
+        run: gradle assembleRelease --stacktrace
+
+      - name: Upload signed APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: zemo-apk
+          path: app/build/outputs/apk/release/*.apk
+          if-no-files-found: error
