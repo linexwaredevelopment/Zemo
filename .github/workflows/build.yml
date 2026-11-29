@@ -91,6 +91,12 @@ jobs:
           PROPEOF
           sed -i 's/^ *//' keystore.properties
 
+      - name: Verify signing key (clear message if password/alias is wrong)
+        run: |
+          PW=$(grep '^storePassword=' keystore.properties | cut -d= -f2-)
+          AL=$(grep '^keyAlias=' keystore.properties | cut -d= -f2-)
+          keytool -list -keystore keystore/zemo-release.jks -storepass "$PW" -alias "$AL" | tail -3
+
       - name: Set up JDK 17
         uses: actions/setup-java@v4
         with:
@@ -113,10 +119,33 @@ jobs:
 
       - name: Unit tests (do not block the APK)
         continue-on-error: true
-        run: gradle testDebugUnitTest --stacktrace
+        run: |
+          set -o pipefail
+          gradle testDebugUnitTest --console=plain 2>&1 | tee unit-tests.log
 
       - name: Build signed release APK
-        run: gradle assembleRelease --stacktrace
+        run: |
+          set -o pipefail
+          gradle assembleRelease --console=plain 2>&1 | tee release-build.log
+
+      - name: Show the real error (read this step if the build failed)
+        if: always()
+        run: |
+          for f in release-build.log unit-tests.log; do
+            [ -f "$f" ] || continue
+            echo "=============== $f"
+            grep -n -B2 -A25 -E "What went wrong|^e: |Execution failed" "$f" | head -150 || true
+          done
+
+      - name: Upload full logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: build-logs
+          path: |
+            release-build.log
+            unit-tests.log
+          if-no-files-found: ignore
 
       - name: Upload signed APK
         uses: actions/upload-artifact@v4
