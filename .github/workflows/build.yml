@@ -2,7 +2,7 @@ name: Build Zemo APK from zip
 
 # Upload ONLY two things to your repo: zemo-android.zip (repo root) and this file
 # (.github/workflows/build.yml). Every time you push a new zip, GitHub unzips it,
-# runs the tests, builds a signed APK and gives it to you under Actions > Artifacts.
+# runs the tests, builds a signed APK and saves it in the repo as apk/zemo.apk.
 
 on:
   push:
@@ -10,6 +10,9 @@ on:
       - 'zemo-android.zip'
       - '.github/workflows/build.yml'
   workflow_dispatch:
+
+permissions:
+  contents: write   # lets the workflow save the APK into the repo
 
 jobs:
   build:
@@ -147,9 +150,31 @@ jobs:
             unit-tests.log
           if-no-files-found: ignore
 
-      - name: Upload signed APK
+      - name: Check the APK is complete and signed
+        continue-on-error: true
+        run: |
+          APK=$(ls app/build/outputs/apk/release/*.apk | head -n1)
+          ls -l "$APK"
+          unzip -tq "$APK"
+          BT=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -n1)
+          "$BT/apksigner" verify --verbose "$APK" | head -8
+
+      - name: Backup copy of the APK under Actions > Artifacts
         uses: actions/upload-artifact@v4
         with:
           name: zemo-apk
           path: app/build/outputs/apk/release/*.apk
+          compression-level: 0
           if-no-files-found: error
+
+      - name: Save the APK into the repo as apk/zemo.apk
+        run: |
+          mkdir -p apk
+          cp app/build/outputs/apk/release/*.apk apk/zemo.apk
+          ls -l apk/zemo.apk
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -f apk/zemo.apk
+          git commit -m "Build ${{ github.run_number }}: new Zemo APK" || echo "APK unchanged, nothing to commit"
+          git pull --rebase origin "${{ github.ref_name }}" || true
+          git push origin "HEAD:${{ github.ref_name }}"
